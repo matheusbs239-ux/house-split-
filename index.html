@@ -1,0 +1,162 @@
+import React, { useState } from 'react';
+
+// HouseSplit — Simple household expense splitter
+// Single-file React component (Tailwind-ready)
+// Usage: import and render <HouseSplit /> in your app
+
+export default function HouseSplit() {
+  const [items, setItems] = useState([]);
+  const [desc, setDesc] = useState('');
+  const [amount, setAmount] = useState('');
+  const [payer, setPayer] = useState('Você');
+  const [people, setPeople] = useState(['Você', 'Parceiro']);
+
+  function addItem(e) {
+    e.preventDefault();
+    const val = parseFloat(amount.replace(',', '.')) || 0;
+    if (!desc || val <= 0) return;
+    setItems(prev => [...prev, { id: Date.now(), desc, amount: val, payer }]);
+    setDesc('');
+    setAmount('');
+  }
+
+  function resetAll() {
+    if (!confirm('Limpar todas as despesas?')) return;
+    setItems([]);
+  }
+
+  function addPerson() {
+    const name = prompt('Nome da pessoa (ex: João)');
+    if (name && !people.includes(name)) setPeople(p => [...p, name]);
+  }
+
+  function removePerson(name) {
+    if (people.length <= 1) return alert('Precisa ter ao menos uma pessoa');
+    if (!confirm(`Remover ${name}?`)) return;
+    setPeople(p => p.filter(x => x !== name));
+    // also remove items paid by removed person (optional)
+    setItems(it => it.map(i => ({ ...i, payer: i.payer === name ? people[0] : i.payer })));
+  }
+
+  // totals
+  const total = items.reduce((s, it) => s + it.amount, 0);
+  const perPersonShare = people.length ? total / people.length : 0;
+
+  // balance per person (how much each person paid minus their share)
+  const paid = people.reduce((acc, p) => {
+    acc[p] = items.filter(i => i.payer === p).reduce((s, it) => s + it.amount, 0);
+    return acc;
+  }, {});
+
+  const balances = people.reduce((acc, p) => {
+    acc[p] = (paid[p] || 0) - perPersonShare;
+    return acc;
+  }, {});
+
+  function exportCSV() {
+    const header = ['Descrição', 'Valor', 'Pagante'];
+    const rows = items.map(i => [i.desc, i.amount.toFixed(2), i.payer]);
+    const csv = [header, ...rows].map(r => r.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'despesas_house_split.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-6 flex items-start justify-center">
+      <div className="w-full max-w-5xl bg-white rounded-2xl shadow-lg p-6 grid gap-6 grid-cols-1 lg:grid-cols-3">
+        {/* Left: form */}
+        <div className="lg:col-span-1">
+          <h1 className="text-2xl font-semibold mb-2">HouseSplit 💸</h1>
+          <p className="text-sm text-gray-600 mb-4">Registre despesas rápidas e divida entre as pessoas da casa.</p>
+
+          <form onSubmit={addItem} className="space-y-3">
+            <label className="block text-sm">Descrição</label>
+            <input value={desc} onChange={e => setDesc(e.target.value)} className="w-full p-2 border rounded" placeholder="Ex: Mercado" />
+
+            <label className="block text-sm">Valor (R$)</label>
+            <input value={amount} onChange={e => setAmount(e.target.value)} className="w-full p-2 border rounded" placeholder="0.00" />
+
+            <label className="block text-sm">Pagante</label>
+            <select value={payer} onChange={e => setPayer(e.target.value)} className="w-full p-2 border rounded">
+              {people.map(p => <option key={p} value={p}>{p}</option>)}
+            </select>
+
+            <div className="flex gap-2">
+              <button type="submit" className="flex-1 py-2 rounded bg-sky-600 text-white">Adicionar</button>
+              <button type="button" onClick={() => { setDesc(''); setAmount(''); }} className="py-2 px-3 rounded border">Limpar</button>
+            </div>
+
+            <div className="flex gap-2 mt-2">
+              <button type="button" onClick={addPerson} className="flex-1 py-2 rounded border">➕ Adicionar pessoa</button>
+              <button type="button" onClick={resetAll} className="py-2 px-3 rounded border text-red-600">Limpar tudo</button>
+            </div>
+
+          </form>
+
+          <div className="mt-6 text-sm text-gray-700">
+            <p>Total: <strong>R$ {total.toFixed(2)}</strong></p>
+            <p>Compartilhado entre <strong>{people.length}</strong>: R$ {perPersonShare.toFixed(2)} / pessoa</p>
+          </div>
+
+          <div className="mt-4 flex gap-2">
+            <button onClick={exportCSV} className="px-3 py-2 border rounded">Exportar CSV</button>
+            <button onClick={() => navigator.clipboard?.writeText(JSON.stringify(items))} className="px-3 py-2 border rounded">Copiar JSON</button>
+          </div>
+        </div>
+
+        {/* Middle: expenses list */}
+        <div className="lg:col-span-1">
+          <h2 className="text-lg font-medium mb-2">Despesas</h2>
+          <div className="max-h-[60vh] overflow-auto space-y-2">
+            {items.length === 0 && <div className="text-sm text-gray-500">Nenhuma despesa ainda. Adicione uma!</div>}
+            {items.map(it => (
+              <div key={it.id} className="p-3 border rounded flex justify-between items-center">
+                <div>
+                  <div className="font-medium">{it.desc}</div>
+                  <div className="text-xs text-gray-500">R$ {it.amount.toFixed(2)} • {it.payer}</div>
+                </div>
+                <div className="flex gap-2">
+                  <button onClick={() => setItems(prev => prev.filter(i => i.id !== it.id))} className="px-2 py-1 rounded border text-red-600">Remover</button>
+                  <button onClick={() => { setAmount(it.amount.toString()); setDesc(it.desc); setPayer(it.payer); }} className="px-2 py-1 rounded border">Editar</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Right: people & balances */}
+        <div className="lg:col-span-1">
+          <h2 className="text-lg font-medium mb-2">Pessoas</h2>
+          <div className="space-y-2">
+            {people.map(p => (
+              <div key={p} className="p-3 border rounded flex justify-between items-center">
+                <div>
+                  <div className="font-medium">{p}</div>
+                  <div className="text-xs text-gray-500">Pago: R$ {(paid[p]||0).toFixed(2)}</div>
+                </div>
+                <div className="text-right">
+                  <div className={`font-semibold ${balances[p] < 0 ? 'text-red-600' : 'text-emerald-600'}`}>R$ {balances[p].toFixed(2)}</div>
+                  <div className="text-xs text-gray-500">{balances[p] < 0 ? 'Deve' : 'Recebe'}</div>
+                </div>
+                <div className="ml-2">
+                  <button onClick={() => removePerson(p)} className="px-2 py-1 rounded border text-sm">Remover</button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-6 text-sm text-gray-600">
+            <p>Dica: para dividir contas grandes (ex: aluguel), registre o valor e veja automaticamente o que cada pessoa paga/recebe.</p>
+          </div>
+
+        </div>
+
+      </div>
+    </div>
+  );
+}
